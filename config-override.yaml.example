@@ -11,4 +11,4 @@ database:
   password: "${KC_DB_PASSWORD}"
 
 # Add other host-specific settings here. Values in this file take precedence
-# over deployment/keycloak/config.override.yaml and the upstream defaults.
+# over config/local/config.override.yaml and the upstream defaults.

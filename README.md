@@ -11,9 +11,8 @@ The upstream OpenID4VCI toolkit remains unchanged in the `keycloak-oauth-sig` su
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `keycloak-oauth-sig/`                    | Read-only Git submodule pinned to an upstream `keycloak/keycloak-oauth-sig` commit from `main`.                                  |
 | `keycloak-oauth-sig/oid4vci-deployment/` | Contains the upstream OpenID4VCI deployment toolkit.                                                                             |
-| `deployment/keycloak/`                   | SSI-owned Keycloak 26.8.2 configuration and Docker Compose overrides.                                                           |
-| `docker-compose.yml`                      | Standalone four-service stack (Keycloak, PostgreSQL, mock frontend, and Caddy), separate from the upstream submodule Compose.    |
-| `deployment/demo/`                        | Standalone stack environment example, Caddy routing, and setup notes.                                                           |
+| `config/local/`                         | Keycloak and Docker Compose overrides used by the local wrapper.                                                               |
+| `docker-compose.yml`                    | Local Compose stack with Keycloak and PostgreSQL.                                                                               |
 | `Dockerfile.oid4vc-dev`                  | Dev-only Dockerfile for building a Keycloak image from a specific branch of `adorsys/keycloak-oid4vc`.                           |
 | `infrastructure/keycloak-chart/`         | Helm chart for deploying the OpenID4VCI-enabled Keycloak instance.                                                               |
 | `infrastructure/terraform/`              | Terraform modules and examples for managing realms, clients, keys, scopes, users, and status list support.                       |
@@ -46,7 +45,7 @@ Review and commit the resulting submodule pointer after verifying the SSI deploy
 
 ---
 
-### Quick setup
+### Local setup
 
 From the repository root, run in order:
 
@@ -71,15 +70,7 @@ For environment-specific credentials or host settings, copy the example and edit
 cp config-override.yaml.example config-override.yaml
 ```
 
-Values in `config-override.yaml` override the committed defaults in `deployment/keycloak/config.override.yaml`.
-
-### Standalone Compose demo stack
-
-The root-level [`docker-compose.yml`](docker-compose.yml) starts a
-separate Keycloak 26.8.2 instance, its PostgreSQL database, the mock frontend,
-and Caddy. It does not use the upstream submodule's Compose file or route through
-the existing host Nginx. See [`deployment/demo/README.md`](deployment/demo/README.md)
-for mock-FE image configuration, environment, HTTPS, and AWS ALB routing details.
+Values in `config-override.yaml` override the committed defaults in `config/local/config.override.yaml`.
 
 #### Keycloak 26.8 issuer signing keystore
 
@@ -237,6 +228,24 @@ The `infrastructure/keycloak-chart` directory contains a Helm chart for deployin
 For usage, values, and examples, see the dedicated chart documentation in:
 
 - [Helm Chart README.md](infrastructure/keycloak-chart/README.md)
+
+### Standalone Compose reference
+
+The root Compose file runs the official Keycloak image with the JARs from
+`providers/` and PostgreSQL. Keycloak is available at
+`https://localhost:8443` by default.
+
+Set these values in the ignored `.env.demo` file:
+
+- Database credentials: `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`.
+- Keycloak bootstrap credentials: `KEYCLOAK_ADMIN_USERNAME` and `KEYCLOAK_ADMIN_PASSWORD`.
+- File paths: `KEYCLOAK_TLS_HOST_DIR` (containing `keycloak-server.crt.pem` and
+  `keycloak-server.key.pem`), `KEYCLOAK_KEYSTORE_HOST_ROOT`, and
+  `PID_STATUS_LIST_TRUST_ANCHOR_FILE`.
+- Application settings: `OID4VP_AUTH_MANAGED_REALMS`.
+
+Start the stack with `docker compose --env-file .env.demo up -d`. Set
+`KEYCLOAK_PUBLIC_URL` if you use a different hostname covered by the server certificate.
 
 ---
 

@@ -30,9 +30,9 @@ determine_project_root() {
 PROJECT_ROOT="$(determine_project_root)"
 TEST_DEPLOYMENT_DIR="$PROJECT_ROOT/keycloak-oauth-sig/oid4vci-deployment"
 SUBMODULE_CLI="$TEST_DEPLOYMENT_DIR/keycloak-ssi.sh"
-SSI_KEYCLOAK_DIR="$PROJECT_ROOT/deployment/keycloak"
-SSI_CONFIG="$SSI_KEYCLOAK_DIR/config.override.yaml"
-SSI_COMPOSE_OVERRIDE="$SSI_KEYCLOAK_DIR/docker-compose.override.yaml"
+LOCAL_CONFIG_DIR="$PROJECT_ROOT/config/local"
+SSI_CONFIG="$LOCAL_CONFIG_DIR/config.override.yaml"
+SSI_COMPOSE_OVERRIDE="$LOCAL_CONFIG_DIR/docker-compose.override.yaml"
 
 # Colors
 if [ -t 1 ]; then

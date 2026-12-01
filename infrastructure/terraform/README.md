@@ -67,10 +67,13 @@ The main variables are defined in the root `variables.tf` and module-specific `v
 | `oid4vc_keystore_type`   | Keystore type for OID4VC key provider                 | `PKCS12`                 |
 | `oid4vc_ecdsa_key_alias` | Alias of persistent ES256 key in keystore             | `ecdsa_key`              |
 | `oid4vci_signed_metadata_alg` | Optional signed issuer metadata algorithm; empty leaves the feature disabled | empty |
+| `oid4vci_issuer_registration_certificate` | Issuer registration certificate JWT published in `issuer_info`; distinct from the verifier registration certificate | empty |
 | `oid4vci_allow_proof_iss_mismatch` | Temporary workaround accepting German-wallet OID4VCI JWT proofs whose `iss` equals the Credential Issuer identifier; set per realm | `false` |
 | `oid4vci_omit_encryption_metadata` | Omits OID4VCI encryption metadata; leave disabled when wallets need those parameters | `false` |
 | `oid4vci_patch_credential_requests` | Enables the OID4VP plugin workaround for German-wallet credential requests using `credential_configuration_id` | `false` |
 | `oid4vci_patch_metadata_x5c_to_leaf_cert_only` | Enables the OID4VP plugin workaround that publishes only the leaf certificate in signed issuer metadata `x5c` | `false` |
+| `oid4vp_login_enabled` | Configures Keycloak wallet login for the realm; set `false` when presentations are handled by a separate verifier | `true` |
+| `oid4vp_login_theme` | Login theme for realms with OID4VP enabled; select `keycloak.v2+oid4vp+dyou` for the d-you presentation design | `keycloak.v2+oid4vp` |
 | `oid4vci_presentation_during_issuance` | Enables the realm capability for OID4VCI presentation-during-issuance | `false` |
 | `pdi_credential_scope_name` | Credential scope to gate on presentation during issuance | `IdentityCredential` |
 | `pdi_authentication_profile_id` | OID4VP profile referenced by the gated scope | `identity-pid-presentation` |
@@ -156,7 +159,7 @@ with the realm name, and changing it creates a different issuer identity.
 Add the `oid4vc-status-list-claim-mapper` protocol mapper to each credential's client scope and include `status`
 in that SD-JWT scope's `vc.credential_build_config.sd_jwt.visible_claims`. Both are needed for the issued
 credential to carry its status reference. The shared `DatevCompanyCredential` and `IdentityCredential` scope
-definitions include this mapper and claim. The standalone PDI demo selects only `IdentityCredential` and
+definitions include this mapper and claim. The PDI demo realm selects only `IdentityCredential` and
 gates it on PID presentation; the DATEV definition remains available for other realms.
 
 For the German PID presentation-during-issuance flow, use the demo realm example with
@@ -183,11 +186,9 @@ Keycloak's global truststore. Add the CA that issued the Status List JWT signing
 or configure a trust-material IdP alias and set the variable to that alias. Do not assume the issuer access-certificate
 CA or the PID trust-list signer is the Status List JWT trust anchor. See the OID4VP plugin's
 [status-list trust configuration](https://github.com/ADORSYS-GIS/keycloak-oid4vp-plugin/blob/v1.4.5/docs/modules/ROOT/pages/oid4vp-deployment-configuration.adoc#global-truststore).
-For the standalone Compose demo's German PID Sandbox flow, set
-`PID_STATUS_LIST_TRUST_ANCHOR_FILE` in `.env.demo` to the Sandbox PID Status List
-signer test CA. Compose loads it through Keycloak's `KC_TRUSTSTORE_PATHS`. It is
-the revocation-service trust anchor, not the PID issuance CA or the PID-provider-
-list signing certificate. See the [PID Provider release notes](https://demo.pid-provider.bundesdruckerei.de/releases)
+For the German PID Sandbox flow, make the Sandbox PID Status List signer CA PEM
+available to Keycloak and include its path in `KC_TRUSTSTORE_PATHS`. This CA anchors
+the revocation service's signing chain. See the [PID Provider release notes](https://demo.pid-provider.bundesdruckerei.de/releases)
 and the [German PID verifier validation guidelines](https://bmi.usercontent.opencode.de/eudi-wallet/developer-guide/rp/policies/pid_verifier_guidelines/).
 
 The Token Status List plugin settings and mapper are documented in the

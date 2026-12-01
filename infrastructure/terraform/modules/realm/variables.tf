@@ -34,6 +34,11 @@ variable "keycloak_url" {
   type        = string
 }
 
+variable "oid4vp_login_enabled" {
+  description = "Configure OID4VP wallet login for this realm."
+  type        = bool
+}
+
 variable "oid4vp_authentication_profiles" {
   description = "Optional JSON array of OID4VP authentication profiles. Empty uses the legacy single-credential configuration."
   type        = string
@@ -100,6 +105,12 @@ variable "oid4vp_client_identifier_prefix" {
   type        = string
 }
 
+variable "oid4vci_issuer_registration_certificate" {
+  description = "Issuer registration certificate JWT published in issuer_info."
+  type        = string
+  sensitive   = true
+}
+
 variable "oid4vp_access_certificate" {
   description = "Base64 DER access certificate for the OID4VP authenticator"
   type        = string
@@ -139,7 +150,7 @@ variable "oid4vp_fallback_to_iso_spec_session_transcript" {
   type        = string
 }
 
-variable "login_theme" {
+variable "oid4vp_login_theme" {
   description = "Login theme for the realm (set to keycloak.v2+oid4vp for OID4VP support)"
   type        = string
   default     = "keycloak.v2+oid4vp"

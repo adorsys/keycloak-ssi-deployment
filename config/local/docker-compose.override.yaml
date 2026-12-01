@@ -1,3 +1,4 @@
+# Local wrapper overrides for the upstream Compose project.
 services:
   app:
     environment:

@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-provider-installer
+  namespace: {{ .Release.Namespace }}
+data:
+  install-providers.py: |
+{{ .Files.Get "files/install-providers.py" | indent 4 }}

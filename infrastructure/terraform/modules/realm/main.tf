@@ -9,7 +9,7 @@ terraform {
 resource "keycloak_realm" "oid4vc_vci" {
   realm       = var.realm
   enabled     = true
-  login_theme = var.login_theme
+  login_theme = var.oid4vp_login_enabled ? var.oid4vp_login_theme : "keycloak.v2"
 
   attributes = merge(
     {
@@ -31,6 +31,12 @@ resource "keycloak_realm" "oid4vc_vci" {
     } : {},
     trimspace(var.oid4vci_signed_metadata_alg) != "" ? {
       "oid4vci.signed_metadata.alg" = var.oid4vci_signed_metadata_alg
+    } : {},
+    trimspace(var.oid4vci_issuer_registration_certificate) != "" ? {
+      "oid4vci.issuer_info" = jsonencode([{
+        format = "registration_cert"
+        data   = var.oid4vci_issuer_registration_certificate
+      }])
     } : {}
   )
 }
@@ -86,6 +92,7 @@ resource "null_resource" "enable_verifiable_credentials" {
 }
 
 data "keycloak_authentication_execution" "oid4vp" {
+  count             = var.oid4vp_login_enabled ? 1 : 0
   realm_id          = keycloak_realm.oid4vc_vci.id
   parent_flow_alias = "oid4vp auth"
   provider_id       = "oid4vp-authenticator"
@@ -93,8 +100,9 @@ data "keycloak_authentication_execution" "oid4vp" {
 }
 
 resource "keycloak_authentication_execution_config" "config" {
+  count        = var.oid4vp_login_enabled ? 1 : 0
   realm_id     = keycloak_realm.oid4vc_vci.id
-  execution_id = data.keycloak_authentication_execution.oid4vp.id
+  execution_id = data.keycloak_authentication_execution.oid4vp[0].id
   alias        = "oid4vp-config-alias"
 
   config = merge(
@@ -132,4 +140,9 @@ resource "keycloak_authentication_execution_config" "config" {
       verifierInfo = var.oid4vp_verifier_info
     } : {}
   )
+}
+
+moved {
+  from = keycloak_authentication_execution_config.config
+  to   = keycloak_authentication_execution_config.config[0]
 }

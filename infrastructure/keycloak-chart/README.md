@@ -1,22 +1,31 @@
 # Keycloak OpenID4VCI Helm Chart
 
-This Helm chart deploys a **Keycloak instance** configured as an **OpenID for Verifiable Credential Issuance (OpenID4VCI) issuer**.  
-It is designed to work with the images and configuration produced by this repository.
-
-> The chart automates deployment, secrets management, and configuration of Keycloak for OpenID4VCI.
+This chart runs the official Keycloak image with OpenID4VCI enabled and loads
+the OID4VP and Token Status List providers at pod startup. Use Terraform to
+configure realms, clients, and credentials after Keycloak is ready.
 
 ---
 
 ## Prerequisites
 
-Before installing this chart, ensure you have:
-
-- A container registry containing a **Keycloak image with OpenID4VCI support**  
-  (e.g., built using `Dockerfile.oid4vc-dev` or an equivalent upstream image)
-- A **PostgreSQL database** or another database supported by your Keycloak image
-- A **Kubernetes cluster** with:
-  - Helm v3 installed
-  - Access to the registry where your Keycloak image is published
+- Helm v3 and access to the EKS cluster.
+- The `datev-secret-store` SecretStore in `datev-wallet`, with access to
+  `datev-wallet-secrets`. The chart's ExternalSecret syncs `DB_PASSWORD`
+  and `KC_BOOTSTRAP_ADMIN_PASSWORD` into the `keycloak-secret` Kubernetes Secret.
+- The `eudi-adorsys-tls` TLS Secret in `datev-wallet` and an ingress controller.
+  Ingress terminates public TLS and connects to Keycloak over HTTPS. Keycloak
+  reads the certificate and key from the mounted Secret. Ingress NGINX does
+  not verify the backend certificate by default; configure backend certificate
+  verification separately if it is required.
+- The `high-performance` StorageClass for the bundled PostgreSQL instance.
+- A new PostgreSQL claim named `data-keycloak-ssi-postgres-0` is created for
+  this deployment; it does not reuse the older `data-keycloak-postgres-0` claim.
+- The `keycloak-issuer-keystore` Secret, containing the EUDI Hub sandbox
+  PKCS#12 file as `oid4vc-ecdsa-only.eudi-hub-sandbox.p12`.
+- The `keycloak-pid-status-list-ca` Secret, containing the sandbox PID
+  Status List signer CA as `pid-status-list-ca.pem`.
+- Access to Quay and Docker Hub for the container images, and HTTPS egress
+  from the pod to the GitHub API and release asset hosts for the provider JARs.
 
 ---
 
@@ -26,93 +35,79 @@ Before installing this chart, ensure you have:
 | ---------------------------------- | --------------------------------------------------------------------------------------- |
 | `Chart.yaml` / `Chart.lock`        | Chart metadata and dependency lock                                                      |
 | `values.yaml`                      | Default configuration values, including image, database, TLS, and environment variables |
-| `templates/create-config-map.yaml` | Creates a `ConfigMap` for Keycloak configuration (e.g., `config.yaml`)                  |
-| `templates/external-secrets.yaml`  | Optional integration for fetching secrets (passwords, keys, etc.) via External Secrets  |
-| `templates/job-rbac.yaml`          | RBAC for Helm hooks or jobs requiring elevated permissions                              |
-| `local_test_minikube/`             | Example manifests for local/Minikube testing (RBAC and SecretStore)                     |
+| `templates/external-secrets.yml`   | Syncs the database and bootstrap admin passwords through External Secrets              |
+| `local_test_minikube/`             | Example SecretStore for Minikube                                                       |
 
 ---
 
-## Deployment Scenarios
+## EKS deployment
 
-This chart supports two deployment paths:
+Deploy one `keycloak` Helm release in the `datev-wallet` namespace, with
+`keycloak.eudi-adorsys.com` as its public hostname. Configure each component
+in its own realm within that instance.
 
-1. **Custom Image (primary deployment)**  
-   Use your own Keycloak image with OpenID4VCI support.
-2. **Official Image Demo (`keycloak-demo`)**  
-   Use upstream Keycloak image + plugin JAR + demo overlay values.
+Before installing, review the database, TLS, and secrets settings in
+`values.yaml`. The provider init container downloads pinned release JARs
+into a pod volume, checks their SHA-256 hashes, and makes them available in
+`/opt/keycloak/providers`. Set the Keycloak image and provider release
+versions under `app-template.global.versions` at the top of `values.yaml`.
+When changing the Keycloak version, also update `appVersion` in `Chart.yaml`
+to keep the chart metadata accurate. The installer selects the matching JAR
+from each release and checks its SHA-256 digest against the release metadata.
 
-### Scenario 1: Custom Image (primary `keycloak` release)
+Helm renders charts on the deploying machine, while containers run on EKS
+nodes. A local path to `providers/` therefore cannot be mounted directly in
+the pod. The init container fetches the release files over HTTPS. GitHub API
+rate limits apply to unauthenticated requests.
 
-1. Set image and base configuration in `values.yaml` (or your own values file):
-   - `.image.repository` and `.image.tag`
-   - database and TLS settings
-2. Install or upgrade:
+### Issuer keystore
+
+Create the dedicated Secret from the PKCS#12 file on the deployment machine:
 
 ```bash
-helm upgrade --install keycloak-openid4vci ./infrastructure/keycloak-chart -f my-values.yaml
+kubectl -n datev-wallet create secret generic keycloak-issuer-keystore \
+  --from-file=oid4vc-ecdsa-only.eudi-hub-sandbox.p12='<path-to-keystore>/oid4vc-ecdsa-only.eudi-hub-sandbox.p12' \
+  --dry-run=client -o yaml | kubectl apply -f -
 ```
 
-3. Expose Keycloak via Ingress, LoadBalancer, or port-forwarding depending on environment.
+Create the PID Status List trust anchor Secret from the sandbox CA PEM:
 
-### Scenario 2: Official Image Demo (`keycloak-demo`)
+```bash
+kubectl -n datev-wallet create secret generic keycloak-pid-status-list-ca \
+  --from-file=pid-status-list-ca.pem='<path-to-ca>/pid-status-list-signer-ca-2026.pem' \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
 
-This scenario deploys a second release using `values-keycloak-demo.yaml` and reuses shared resources from the primary release.
-The demo values file uses YAML anchors (`plugin.fileName`, `plugin.mountPath`) so plugin version updates stay in one place.
+The chart loads this certificate through `KC_TRUSTSTORE_PATHS`. This extends
+Keycloak's global truststore, while status checking and presentation during
+issuance remain controlled by each realm's Terraform settings.
 
-#### Prerequisites
+Install or upgrade the chart after creating the Secret:
 
-1. Deploy the primary `keycloak` release first.
-   - Reused resources:
-     - `keycloak-env-config` ConfigMap
-     - `keycloak-secret` Secret
-2. Create TLS secret for demo pod:
-   - Generate cert/key:
-     ```bash
-     cd keycloak-ssi-deployment
-     cd keycloak-oauth-sig/oid4vci-deployment
-     ./keycloak-ssi.sh setup -d
-     ```
-   - Create TLS secret:
-     ```bash
-     cd keycloak-ssi-deployment
-     kubectl -n datev-wallet create secret tls keycloak-demo-local-tls \
-       --cert ./keycloak-oauth-sig/oid4vci-deployment/target/keycloak-server.crt.pem \
-       --key  ./keycloak-oauth-sig/oid4vci-deployment/target/keycloak-server.key.pem \
-       --dry-run=client -o yaml | kubectl apply -f -
-     ```
-3. Create/update plugin secret:
-   ```bash
-   cd keycloak-ssi-deployment
-   PLUGIN_VERSION=1.1.6
-   kubectl -n datev-wallet delete secret keycloak-providers 2>/dev/null || true
-   kubectl -n datev-wallet create secret generic keycloak-providers \
-     --from-file=keycloak-oid4vp-plugin-${PLUGIN_VERSION}.jar=./providers/keycloak-oid4vp-plugin-${PLUGIN_VERSION}.jar \
-     --dry-run=client -o yaml | kubectl apply -f -
-   ```
-4. Update `plugin.fileName` and `plugin.mountPath` at the top of `values-keycloak-demo.yaml` if you are changing versions.
+```bash
+helm dependency build ./infrastructure/keycloak-chart
+helm upgrade --install keycloak ./infrastructure/keycloak-chart -n datev-wallet --wait
+```
 
-#### Install
+The chart mounts the same Secret entry into a separate directory under
+`/opt/keycloak/data/keystores` for each of the five managed realms.
+The value of `app-template.global.issuerKeystoreKey` is used as the Secret key
+and as the filename in each realm directory.
+Keycloak uses this directory as its Java keystore root. For example, set the
+`oid4vci-demo-env` Terraform variable `oid4vc_keystore_path` to:
 
-1. Deploy primary release:
-   ```bash
-   helm upgrade --install keycloak ./infrastructure/keycloak-chart -n datev-wallet -f ./infrastructure/keycloak-chart/values.yaml
-   ```
-2. Deploy demo release:
-   ```bash
-   helm upgrade --install keycloak-demo ./infrastructure/keycloak-chart -n datev-wallet \
-     -f ./infrastructure/keycloak-chart/values.yaml \
-     -f ./infrastructure/keycloak-chart/values-keycloak-demo.yaml \
-     --wait
-   ```
+```text
+/opt/keycloak/data/keystores/oid4vci-demo-env/oid4vc-ecdsa-only.eudi-hub-sandbox.p12
+```
 
-#### Notes
+Set the other realm paths to their own directory under the same root before
+applying their Terraform configuration to this instance. The keystore password
+remains a separate Terraform secret value. See the [Terraform guide](../terraform/README.md).
 
-- `values-keycloak-demo.yaml` disables `createConfigMapJob` and `externalSecret` to avoid collisions with primary release.
-- Demo focuses on upstream Keycloak image + HTTPS + OID4VCI feature; provider SPI jars come from `keycloak-providers` secret.
-- PVC/PV AZ runbook for Postgres: if PVC already exists, read bound PV zone (`kubectl get pv <pv-name> -o yaml | rg topology.kubernetes.io/zone`) and set `postgres.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution` in `values-keycloak-demo.yaml` accordingly.
+Kubernetes updates mounted Secret files eventually. Restart Keycloak after
+rotating a keystore so the key provider reloads the new material.
 
-### Local / Minikube testing
+## Local / Minikube testing
 
-The `local_test_minikube` directory contains example manifests for External Secrets and RBAC in a local cluster.
-Adapt these resources to your environment as needed.
+The `local_test_minikube` directory contains an example SecretStore.
+Adapt the hostname, TLS Secret, and StorageClass for your local cluster.

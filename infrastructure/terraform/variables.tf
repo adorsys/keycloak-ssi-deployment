@@ -87,6 +87,18 @@ variable "openid4vc_rest_api_post_logout_redirect_uris" {
   default     = "http://front.localhost.com##https://issuer.eudi-adorsys.com/*##https://issuer.eudi-adorsys.com"
 }
 
+variable "oid4vp_login_theme" {
+  description = "Keycloak login theme used when OID4VP wallet login is enabled."
+  type        = string
+  default     = "keycloak.v2+oid4vp"
+}
+
+variable "oid4vp_login_enabled" {
+  description = "Configure OID4VP wallet login for this realm."
+  type        = bool
+  default     = true
+}
+
 variable "oid4vp_authentication_profiles" {
   description = "Optional JSON array of OID4VP authentication profiles. Empty uses the legacy single-credential configuration."
   type        = string
@@ -194,6 +206,13 @@ variable "oid4vp_client_identifier_prefix" {
   description = "Client identifier prefix for the OID4VP authenticator (e.g., x509_hash)"
   type        = string
   default     = "x509_hash"
+}
+
+variable "oid4vci_issuer_registration_certificate" {
+  description = "Issuer registration certificate JWT to publish in OID4VCI issuer_info; empty omits it."
+  type        = string
+  sensitive   = true
+  default     = ""
 }
 
 variable "oid4vp_access_certificate" {
