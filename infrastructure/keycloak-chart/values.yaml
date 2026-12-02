@@ -1,80 +1,169 @@
 app-template:
   global:
+    versions:
+      keycloak: "26.8.2"
+      oid4vp: "1.4.5"
+      tokenStatus: "0.5.3"
+    issuerKeystoreKey: oid4vc-ecdsa-only.eudi-hub-sandbox.p12
+    # Public hostname used by Keycloak and the ingress; the TLS certificate must cover it.
+    hostname: keycloak.eudi-adorsys.com
+    # Comma-separated realms managed by the OID4VP authenticator.
+    oid4vpManagedRealms: oid4vc-vci,oid4vci-demo-env
     fullnameOverride: keycloak
     namespaceOverride: datev-wallet
+    createDefaultServiceAccount: false
     labels:
       app: keycloak
-  defaultPodOptions:
-    imagePullSecrets:
-    - name: ghcr-pull-secret
+
   # Keycloak configuration
   controllers:
     main:
       enabled: true
       type: deployment
       replicas: 1
-      serviceAccount:
-        name: keycloak-job-sa
+      pod:
+        securityContext:
+          fsGroup: 1000
       initContainers:
-        wait-for-configmap:
-          image:
-            repository: portainer/kubectl-shell
-            tag: 2.33.2
-            pullPolicy: IfNotPresent
-          command:
-          - sh
-          - -c
-          - |
-            until kubectl get configmap keycloak-env-config -n datev-wallet; do
-              echo "Waiting for keycloak-env-config..."; sleep 2;
-            done
         wait-for-postgres:
           image:
-            repository: portainer/kubectl-shell
-            tag: 2.33.2
+            repository: postgres
+            tag: "17-alpine"
             pullPolicy: IfNotPresent
-          command:
-          - sh
-          - -c
+          env:
+            PGHOST: &postgresHost keycloak-ssi-postgres
+            PGUSER: &postgresUser datevadmin
+            PGDATABASE: &postgresDatabase keycloakdb
+            PGPORT: &postgresPort "5432"
+          command: ["/bin/sh", "-ec"]
+          args:
           - |
-            until kubectl get svc keycloak-postgres -n datev-wallet; do
-              echo "Waiting for PostgreSQL service..."; sleep 2;
+            until pg_isready -t 3; do
+              sleep 2
             done
-            until kubectl exec -n datev-wallet keycloak-postgres-0 -- pg_isready -U datevadmin -d keycloakdb; do
-              echo "Waiting for PostgreSQL to be ready..."; sleep 2;
-            done
+        install-providers:
+          image:
+            repository: python
+            tag: "3.13-alpine"
+            pullPolicy: IfNotPresent
+          env:
+            OID4VP_VERSION: "{{ .Values.global.versions.oid4vp }}"
+            TOKEN_STATUS_VERSION: "{{ .Values.global.versions.tokenStatus }}"
+          command: ["python", "/scripts/install-providers.py"]
       containers:
         main:
           image:
-            repository: ghcr.io/adorsys/keycloak-ssi-deployment
-            tag: latest@sha256:14459eff57d7f241ec117089a1b184fe8e4099fc2ff1d1ddd3a132fb0f9baa22
+            repository: quay.io/keycloak/keycloak
+            tag: "{{ .Values.global.versions.keycloak }}"
             pullPolicy: Always
+          args: ["start"]
+          env:
+            KC_DB: postgres
+            KC_DB_URL_HOST: *postgresHost
+            KC_DB_URL_PORT: *postgresPort
+            KC_DB_URL_DATABASE: *postgresDatabase
+            KC_DB_USERNAME: *postgresUser
+            KC_DB_PASSWORD:
+              valueFrom:
+                secretKeyRef:
+                  name: &credentialsSecret keycloak-secret
+                  key: &databasePasswordKey KC_DB_PASSWORD
+            KC_BOOTSTRAP_ADMIN_USERNAME: admin
+            KC_BOOTSTRAP_ADMIN_PASSWORD:
+              valueFrom:
+                secretKeyRef:
+                  name: *credentialsSecret
+                  key: KC_BOOTSTRAP_ADMIN_PASSWORD
+            KC_HOSTNAME: "https://{{ .Values.global.hostname }}"
+            KC_HOSTNAME_STRICT: "true"
+            KC_PROXY_HEADERS: xforwarded
+            KC_HTTP_ENABLED: "false"
+            KC_HTTPS_CERTIFICATE_FILE: /opt/keycloak/tls/tls.crt
+            KC_HTTPS_CERTIFICATE_KEY_FILE: /opt/keycloak/tls/tls.key
+            KC_HEALTH_ENABLED: "true"
+            KC_HTTP_MANAGEMENT_SCHEME: http
+            KC_FEATURES: oid4vc-vci,oid4vc-vci-preauth-code,oid4vc-vci-rest-credential-offer
+            KC_SPI_REALM_RESTAPI_EXTENSION__OID4VP_AUTH__MANAGED_REALMS: "{{ .Values.global.oid4vpManagedRealms }}"
+            KC_SPI_KEYS__JAVA_KEYSTORE__KEYSTORES_PATH: &issuerKeystoreRoot /opt/keycloak/data/keystores
+            KC_TRUSTSTORE_PATHS: /opt/keycloak/truststore/pid-status-list-ca.pem
+          probes:
+            startup:
+              enabled: true
+              custom: true
+              spec:
+                httpGet:
+                  path: /health/ready
+                  port: 9000
+                periodSeconds: 5
+                timeoutSeconds: 3
+                failureThreshold: 60
+            readiness:
+              enabled: true
+              custom: true
+              spec:
+                httpGet:
+                  path: /health/ready
+                  port: 9000
+                periodSeconds: 5
+                timeoutSeconds: 3
           ports:
           - name: https
             containerPort: 8443
-  # Persistence for ConfigMap volume
   persistence:
-    env-volume:
-      enabled: true
+    pid-status-list-trust:
+      type: secret
+      name: keycloak-pid-status-list-ca
+      items:
+        - key: pid-status-list-ca.pem
+          path: pid-status-list-ca.pem
+      advancedMounts:
+        main:
+          main:
+          - path: /opt/keycloak/truststore
+            readOnly: true
+    issuer-keystores:
+      type: projected
+      defaultMode: 0440
+      sources:
+        - secret:
+            name: keycloak-issuer-keystore
+            items:
+              - key: &issuerKeystoreKey '{{ .Values.global.issuerKeystoreKey }}'
+                path: 'oid4vc-vci/{{ .Values.global.issuerKeystoreKey }}'
+              - key: *issuerKeystoreKey
+                path: 'oid4vci-demo-env/{{ .Values.global.issuerKeystoreKey }}'
+              - key: *issuerKeystoreKey
+                path: 'oid4vc-pos/{{ .Values.global.issuerKeystoreKey }}'
+      advancedMounts:
+        main:
+          main:
+          - path: *issuerKeystoreRoot
+            readOnly: true
+    provider-installer:
       type: configMap
-      name: keycloak-env-config
-      globalMounts:
-      - path: /opt/keycloak/env/.env
-        subPath: .env
-        readOnly: true
-  # ConfigMap for environment variables
-  configMaps:
-    keycloak-env-config:
-      enabled: true
-      data:
-        .env: ""
-  # Secrets (referenced but managed by ExternalSecret)
-  secrets:
-    keycloak-secret:
-      enabled: true
-      stringData:
-        KC_DB_PASSWORD: ""
-        KC_BOOTSTRAP_ADMIN_PASSWORD: ""
+      name: keycloak-provider-installer
+      advancedMounts:
+        main:
+          install-providers:
+          - path: /scripts
+            readOnly: true
+    providers:
+      type: emptyDir
+      advancedMounts:
+        main:
+          install-providers:
+          - path: /providers
+          main:
+          - path: /opt/keycloak/providers
+            readOnly: true
+    tls:
+      type: secret
+      name: &tlsSecret eudi-adorsys-tls
+      advancedMounts:
+        main:
+          main:
+          - path: /opt/keycloak/tls
+            readOnly: true
   # Service configuration
   service:
     main:
@@ -94,28 +183,28 @@ app-template:
       enabled: true
       className: nginx
       annotations:
-        external-dns.alpha.kubernetes.io/hostname: keycloak.eudi-adorsys.com
+        external-dns.alpha.kubernetes.io/hostname: "{{ .Values.global.hostname }}"
         nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
-        nginx.ingress.kubernetes.io/ssl-passthrough: "true"
-        cert-manager.io/cluster-issuer: letsencrypt-prod
       hosts:
-      - host: keycloak.eudi-adorsys.com
+      - host: "{{ .Values.global.hostname }}"
         paths:
         - path: /
           pathType: Prefix
       tls:
-      - secretName: eudi-adorsys-tls
+      - secretName: *tlsSecret
         hosts:
-        - "*.eudi-adorsys.com"
-        - "eudi-adorsys.com"
+        - "{{ .Values.global.hostname }}"
+
 # Postgres Configuration
 postgres:
+  # Use a distinct claim name so this deployment does not reuse older data.
+  fullnameOverride: keycloak-ssi-postgres
   auth:
-    database: keycloakdb
-    username: datevadmin
-    existingSecret: keycloak-secret
+    database: *postgresDatabase
+    username: *postgresUser
+    existingSecret: *credentialsSecret
     secretKeys:
-      passwordKey: KC_DB_PASSWORD
+      passwordKey: *databasePasswordKey
   persistence:
     enabled: true
     size: 8Gi
@@ -132,47 +221,6 @@ externalSecret:
     secretStoreRef:
       name: datev-secret-store
     target:
-      name: keycloak-secret
+      name: *credentialsSecret
       creationPolicy: Owner
-# Job to create config map
-metadata:
-  name: download-env-file
-volumeMounts:
-  name: tmp-volume
-  mountPath: /tmp
-awsCli:
-  image: amazon/aws-cli
-  s3Bucket: keycloakenv
-  envFilePath: /tmp/.env
-  region: eu-central-1
-  secretName: awssm-secret
-  accessKeyID: AWS_ACCESS_KEY_ID
-  secretAccessKey: AWS_SECRET_ACCESS_KEY
-  sessionToken: AWS_SESSION_TOKEN
-kubectl:
-  image: bitnami/kubectl
-  sleepDuration: 5
-placeholder:
-  image: busybox
-job:
-  restartPolicy: OnFailure
-  serviceAccountName: keycloak-job-sa
-  rbac:
-    roleName: keycloak-job-role
-    roleBindingName: keycloak-job-rolebinding
-    roleAnnotations: {}
-    roleBindingAnnotations: {}
-    rules:
-    - apiGroups: [""]
-      resources: ["configmaps"]
-      verbs: ["create", "get", "update", "delete", "patch"]
-    - apiGroups: [""]
-      resources: ["services"]
-      verbs: ["get", "list", "watch"]
-    - apiGroups: [""]
-      resources: ["pods"]
-      verbs: ["get", "list", "watch"]
-    - apiGroups: [""]
-      resources: ["pods/exec"]
-      verbs: ["create"]
 awsSecretName: datev-wallet-secrets

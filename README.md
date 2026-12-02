@@ -11,9 +11,8 @@ The upstream OpenID4VCI toolkit remains unchanged in the `keycloak-oauth-sig` su
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `keycloak-oauth-sig/`                    | Read-only Git submodule pinned to an upstream `keycloak/keycloak-oauth-sig` commit from `main`.                                  |
 | `keycloak-oauth-sig/oid4vci-deployment/` | Contains the upstream OpenID4VCI deployment toolkit.                                                                             |
-| `deployment/keycloak/`                   | SSI-owned Keycloak 26.8.2 configuration and Docker Compose overrides.                                                           |
-| `docker-compose.yml`                      | Standalone four-service stack (Keycloak, PostgreSQL, mock frontend, and Caddy), separate from the upstream submodule Compose.    |
-| `deployment/demo/`                        | Standalone stack environment example, Caddy routing, and setup notes.                                                           |
+| `config/local/`                         | Keycloak and Docker Compose overrides used by the local wrapper.                                                               |
+| `docker-compose.yml`                    | Local Compose stack with Keycloak and PostgreSQL.                                                                               |
 | `Dockerfile.oid4vc-dev`                  | Dev-only Dockerfile for building a Keycloak image from a specific branch of `adorsys/keycloak-oid4vc`.                           |
 | `infrastructure/keycloak-chart/`         | Helm chart for deploying the OpenID4VCI-enabled Keycloak instance.                                                               |
 | `infrastructure/terraform/`              | Terraform modules and examples for managing realms, clients, keys, scopes, users, and status list support.                       |
@@ -46,7 +45,18 @@ Review and commit the resulting submodule pointer after verifying the SSI deploy
 
 ---
 
-### Quick setup
+### Local setup
+
+Download the provider JARs before starting either local setup. The installer
+checks each release asset against its GitHub SHA-256 digest:
+
+```bash
+PROVIDER_DIR="$PWD/providers" OID4VP_VERSION=1.4.5 TOKEN_STATUS_VERSION=0.5.3 \
+  python3 infrastructure/keycloak-chart/files/install-providers.py
+```
+
+The JARs are ignored by Git. When upgrading, remove the older JARs from
+`providers/` so that each plugin has exactly one version.
 
 From the repository root, run in order:
 
@@ -57,7 +67,7 @@ From the repository root, run in order:
 
 `setup` uses the SSI-owned deployment layer to:
 
-- install Keycloak 26.8.2 and the OID4VP plugin 1.4.4;
+- install Keycloak 26.8.2, [OID4VP plugin 1.4.5](https://github.com/ADORSYS-GIS/keycloak-oid4vp-plugin/releases/tag/v1.4.5), and [Token Status plugin 0.5.3](https://github.com/ADORSYS-GIS/token-status-link/releases/tag/v0.5.3);
 - enable the Keycloak credential-offer REST feature;
 - configure the plugin-managed realms;
 - migrate a preserved Keycloak database with the `update` strategy; and
@@ -71,15 +81,7 @@ For environment-specific credentials or host settings, copy the example and edit
 cp config-override.yaml.example config-override.yaml
 ```
 
-Values in `config-override.yaml` override the committed defaults in `deployment/keycloak/config.override.yaml`.
-
-### Standalone Compose demo stack
-
-The root-level [`docker-compose.yml`](docker-compose.yml) starts a
-separate Keycloak 26.8.2 instance, its PostgreSQL database, the mock frontend,
-and Caddy. It does not use the upstream submodule's Compose file or route through
-the existing host Nginx. See [`deployment/demo/README.md`](deployment/demo/README.md)
-for mock-FE image configuration, environment, HTTPS, and AWS ALB routing details.
+Values in `config-override.yaml` override the committed defaults in `config/local/config.override.yaml`.
 
 #### Keycloak 26.8 issuer signing keystore
 
@@ -140,9 +142,14 @@ reachable by the wallet over HTTPS. A self-signed or development-CA chain may
 be useful for isolated local testing, but it is not trusted by the German
 wallet sandbox.
 
-The wrapper discovers provider JARs from `providers/` without hard-coding a plugin version. Keep exactly one `keycloak-oid4vp-plugin-*.jar` in that directory. To upgrade the plugin, replace the existing JAR with the new version; no wrapper-script change is required.
+The wrapper discovers provider JARs from `providers/` without hard-coding plugin versions. Keep exactly one
+`keycloak-oid4vp-plugin-*.jar` and one `keycloak-token-status-plugin-*.jar` in that directory. To upgrade either
+plugin, replace its existing JAR with the new version; no wrapper-script change is required.
 
-The [OID4VP plugin 1.4.4 release](https://github.com/ADORSYS-GIS/keycloak-oid4vp-plugin/releases/tag/v1.4.4) adds the `oid4vci.patch_metadata_x5c_to_leaf_cert_only` realm attribute. Set it to `true` for German-wallet compatibility when the wallet rejects an intermediate certificate in the signed Credential Issuer Metadata `x5c` header ([Keycloak issue #54890](https://github.com/keycloak/keycloak/issues/54890)). Terraform exposes this as `oid4vci_patch_metadata_x5c_to_leaf_cert_only`; it defaults to `false`.
+With OID4VP plugin 1.4.5, set `oid4vci.patch_metadata_x5c_to_leaf_cert_only` to `true` for German-wallet compatibility when the wallet rejects an intermediate certificate in the signed Credential Issuer Metadata `x5c` header ([Keycloak issue #54890](https://github.com/keycloak/keycloak/issues/54890)). Terraform exposes this as `oid4vci_patch_metadata_x5c_to_leaf_cert_only`; it defaults to `false`.
+
+For Token Status List issuance and OID4VP revocation checks, see the Terraform guide's
+[Token Status List configuration](infrastructure/terraform/README.md#token-status-list-issuance-and-verification).
 
 For Docker Compose commands, the merged YAML configuration remains the source of truth. The wrapper generates a temporary `.env` adapter, passes it explicitly to Compose, and removes it after the command completes. The SSI Compose file only mounts providers and maps those generated values into the Keycloak container.
 
@@ -232,6 +239,31 @@ The `infrastructure/keycloak-chart` directory contains a Helm chart for deployin
 For usage, values, and examples, see the dedicated chart documentation in:
 
 - [Helm Chart README.md](infrastructure/keycloak-chart/README.md)
+
+### Standalone Compose reference
+
+After downloading the provider JARs as described in [Local setup](#local-setup),
+the root Compose file runs the official Keycloak image with the JARs from
+`providers/` and PostgreSQL. Keycloak is available at
+`https://localhost:8443` by default.
+
+Copy the example to the ignored `.env.demo` file and replace its placeholders:
+
+```bash
+cp .env.demo.example .env.demo
+```
+
+Configure these values:
+
+- Database credentials: `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`.
+- Keycloak bootstrap credentials: `KEYCLOAK_ADMIN_USERNAME` and `KEYCLOAK_ADMIN_PASSWORD`.
+- File paths: `KEYCLOAK_TLS_HOST_DIR` (containing `keycloak-server.crt.pem` and
+  `keycloak-server.key.pem`), `KEYCLOAK_KEYSTORE_HOST_ROOT`, and
+  `PID_STATUS_LIST_TRUST_ANCHOR_FILE`.
+- Application settings: `OID4VP_AUTH_MANAGED_REALMS`.
+
+Start the stack with `docker compose --env-file .env.demo up -d`. Set
+`KEYCLOAK_PUBLIC_URL` if you use a different hostname covered by the server certificate.
 
 ---
 

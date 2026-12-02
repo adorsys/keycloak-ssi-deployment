@@ -87,10 +87,65 @@ variable "openid4vc_rest_api_post_logout_redirect_uris" {
   default     = "http://front.localhost.com##https://issuer.eudi-adorsys.com/*##https://issuer.eudi-adorsys.com"
 }
 
+variable "oid4vp_login_theme" {
+  description = "Keycloak login theme used when OID4VP wallet login is enabled."
+  type        = string
+  default     = "keycloak.v2+oid4vp"
+}
+
+variable "oid4vp_login_enabled" {
+  description = "Configure OID4VP wallet login for this realm."
+  type        = bool
+  default     = true
+}
+
 variable "oid4vp_authentication_profiles" {
   description = "Optional JSON array of OID4VP authentication profiles. Empty uses the legacy single-credential configuration."
   type        = string
   default     = ""
+}
+
+variable "oid4vci_presentation_during_issuance" {
+  description = "Enable OID4VCI presentation-during-issuance for this realm."
+  type        = bool
+  default     = false
+}
+
+variable "pdi_credential_scope_name" {
+  description = "Credential scope gated by presentation during issuance when enabled."
+  type        = string
+  default     = "IdentityCredential"
+}
+
+variable "pdi_authentication_profile_id" {
+  description = "OID4VP profile required by the gated credential scope."
+  type        = string
+  default     = "identity-pid-presentation"
+}
+
+variable "pdi_test_user_enabled" {
+  description = "Create the PID-matching Erika Mustermann test user."
+  type        = bool
+  default     = false
+}
+
+variable "pdi_test_user_initial_password" {
+  description = "Initial password for the PDI test user."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "pdi_wallet_client_enabled" {
+  description = "Create the German wallet OID4VCI client used for authorization-code issuance."
+  type        = bool
+  default     = false
+}
+
+variable "pdi_wallet_client_valid_redirect_uris" {
+  description = "Redirect URI registered for the German sandbox wallet client."
+  type        = list(string)
+  default     = ["org.sprind.wallet.sandbox:/authorization"]
 }
 
 variable "oid4vp_require_nbf_claim" {
@@ -117,6 +172,18 @@ variable "oid4vp_enforce_revocation_status" {
   default     = "false"
 }
 
+variable "oid4vp_allow_missing_status_claim" {
+  description = "Allow presented credentials without a status claim when revocation enforcement is enabled. Keep false for fail-closed validation."
+  type        = string
+  default     = "false"
+}
+
+variable "oid4vp_status_list_trust_material_idps" {
+  description = "Optional comma-separated Keycloak trust-material identity-provider aliases for validating Status List JWT x5c chains. Empty uses the global truststore."
+  type        = string
+  default     = ""
+}
+
 variable "oid4vp_response_mode" {
   description = "Response mode for the OID4VP authenticator (e.g., direct_post.jwt)"
   type        = string
@@ -139,6 +206,13 @@ variable "oid4vp_client_identifier_prefix" {
   description = "Client identifier prefix for the OID4VP authenticator (e.g., x509_hash)"
   type        = string
   default     = "x509_hash"
+}
+
+variable "oid4vci_issuer_registration_certificate" {
+  description = "Issuer registration certificate JWT to publish in OID4VCI issuer_info; empty omits it."
+  type        = string
+  sensitive   = true
+  default     = ""
 }
 
 variable "oid4vp_access_certificate" {
@@ -203,6 +277,18 @@ variable "status_list_enabled" {
   description = "Enable or disable the status list for the realm"
   type        = bool
   default     = false
+}
+
+variable "status_list_mandatory" {
+  description = "Fail credential issuance when publishing its status to the Status List server fails."
+  type        = bool
+  default     = false
+}
+
+variable "status_list_token_issuer_prefix" {
+  description = "Stable prefix for the Token Status List issuer identifier; empty lets the plugin generate and persist one."
+  type        = string
+  default     = ""
 }
 
 variable "enable_rsa_keys" {

@@ -1,4 +1,4 @@
-# SSI-owned overrides for the upstream OAuth SIG deployment.
+# SSI-owned overrides for the local OAuth SIG deployment.
 #
 # Keep environment-specific values such as hostnames, database credentials, and
 # bootstrap-admin credentials in the repository-root config-override.yaml. The

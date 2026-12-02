@@ -13,6 +13,16 @@ variable "status_list_server_url" {
   type        = string
 }
 
+variable "status_list_mandatory" {
+  description = "Fail credential issuance when publishing its status to the Status List server fails"
+  type        = bool
+}
+
+variable "status_list_token_issuer_prefix" {
+  description = "Stable prefix for the Token Status List issuer identifier; empty lets the plugin generate and persist one"
+  type        = string
+}
+
 variable "admin_password" {
   description = "Keycloak admin password"
   type        = string
@@ -24,9 +34,20 @@ variable "keycloak_url" {
   type        = string
 }
 
+variable "oid4vp_login_enabled" {
+  description = "Configure OID4VP wallet login for this realm."
+  type        = bool
+}
+
 variable "oid4vp_authentication_profiles" {
   description = "Optional JSON array of OID4VP authentication profiles. Empty uses the legacy single-credential configuration."
   type        = string
+}
+
+variable "oid4vci_presentation_during_issuance" {
+  description = "Enable the OID4VCI presentation-during-issuance capability for this realm."
+  type        = bool
+  default     = false
 }
 
 variable "oid4vp_credential_types" {
@@ -54,6 +75,16 @@ variable "oid4vp_enforce_revocation_status" {
   type        = string
 }
 
+variable "oid4vp_allow_missing_status_claim" {
+  description = "Allow credentials without a status claim when revocation enforcement is enabled"
+  type        = string
+}
+
+variable "oid4vp_status_list_trust_material_idps" {
+  description = "Optional comma-separated trust-material identity-provider aliases for Status List JWT x5c validation"
+  type        = string
+}
+
 variable "oid4vp_response_mode" {
   description = "Response mode for the OID4VP authenticator"
   type        = string
@@ -72,6 +103,12 @@ variable "oid4vp_custom_url_scheme" {
 variable "oid4vp_client_identifier_prefix" {
   description = "Client identifier prefix for the OID4VP authenticator"
   type        = string
+}
+
+variable "oid4vci_issuer_registration_certificate" {
+  description = "Issuer registration certificate JWT published in issuer_info."
+  type        = string
+  sensitive   = true
 }
 
 variable "oid4vp_access_certificate" {
@@ -113,7 +150,7 @@ variable "oid4vp_fallback_to_iso_spec_session_transcript" {
   type        = string
 }
 
-variable "login_theme" {
+variable "oid4vp_login_theme" {
   description = "Login theme for the realm (set to keycloak.v2+oid4vp for OID4VP support)"
   type        = string
   default     = "keycloak.v2+oid4vp"
