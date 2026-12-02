@@ -32,6 +32,7 @@ locals {
       }
     }
     }, var.pdi_wallet_client_enabled ? {
+    # Client ID used by the German national wallet sandbox.
     "cbc61b45-907a-4c65-8467-3194d8af12ab" = {
       name                         = "cbc61b45-907a-4c65-8467-3194d8af12ab"
       enabled                      = true
@@ -40,7 +41,7 @@ locals {
       direct_access_grants_enabled = false
       valid_redirect_uris          = var.pdi_wallet_client_valid_redirect_uris
       web_origins                  = var.oid4vc_demo_public_web_origins
-      full_scope_allowed           = true
+      full_scope_allowed           = false
       attributes = {
         "oid4vci.enabled"           = "true"
         "post.logout.redirect.uris" = var.oid4vc_demo_public_post_logout_redirect_uris

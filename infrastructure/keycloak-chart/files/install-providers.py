@@ -24,7 +24,7 @@ def install_provider(repository, prefix, version):
     if urlparse(download_url).scheme != "https" or urlparse(download_url).hostname != "github.com":
         raise ValueError(f"Unexpected download URL for {filename}")
 
-    destination = Path("/providers") / filename
+    destination = Path(os.environ.get("PROVIDER_DIR", "/providers")) / filename
     temporary = destination.with_suffix(".jar.part")
     checksum = hashlib.sha256()
     try:
@@ -42,5 +42,6 @@ def install_provider(repository, prefix, version):
     print(f"Installed {filename}", flush=True)
 
 
+Path(os.environ.get("PROVIDER_DIR", "/providers")).mkdir(parents=True, exist_ok=True)
 install_provider("ADORSYS-GIS/keycloak-oid4vp-plugin", "keycloak-oid4vp-plugin", os.environ["OID4VP_VERSION"])
 install_provider("ADORSYS-GIS/token-status-link", "keycloak-token-status-plugin", os.environ["TOKEN_STATUS_VERSION"])

@@ -47,6 +47,17 @@ Review and commit the resulting submodule pointer after verifying the SSI deploy
 
 ### Local setup
 
+Download the provider JARs before starting either local setup. The installer
+checks each release asset against its GitHub SHA-256 digest:
+
+```bash
+PROVIDER_DIR="$PWD/providers" OID4VP_VERSION=1.4.5 TOKEN_STATUS_VERSION=0.5.3 \
+  python3 infrastructure/keycloak-chart/files/install-providers.py
+```
+
+The JARs are ignored by Git. When upgrading, remove the older JARs from
+`providers/` so that each plugin has exactly one version.
+
 From the repository root, run in order:
 
 ```bash
@@ -231,11 +242,18 @@ For usage, values, and examples, see the dedicated chart documentation in:
 
 ### Standalone Compose reference
 
-The root Compose file runs the official Keycloak image with the JARs from
+After downloading the provider JARs as described in [Local setup](#local-setup),
+the root Compose file runs the official Keycloak image with the JARs from
 `providers/` and PostgreSQL. Keycloak is available at
 `https://localhost:8443` by default.
 
-Set these values in the ignored `.env.demo` file:
+Copy the example to the ignored `.env.demo` file and replace its placeholders:
+
+```bash
+cp .env.demo.example .env.demo
+```
+
+Configure these values:
 
 - Database credentials: `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`.
 - Keycloak bootstrap credentials: `KEYCLOAK_ADMIN_USERNAME` and `KEYCLOAK_ADMIN_PASSWORD`.

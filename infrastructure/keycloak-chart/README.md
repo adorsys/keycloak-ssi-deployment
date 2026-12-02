@@ -47,7 +47,10 @@ Deploy one `keycloak` Helm release in the `datev-wallet` namespace, with
 in its own realm within that instance.
 
 Before installing, review the database, TLS, and secrets settings in
-`values.yaml`. The provider init container downloads pinned release JARs
+`values.yaml`. Set `app-template.global.hostname` for the public Keycloak and
+ingress hostname, and `app-template.global.oid4vpManagedRealms` to the
+comma-separated list of realms managed by the OID4VP authenticator. The TLS
+certificate must cover the chosen hostname. The provider init container downloads pinned release JARs
 into a pod volume, checks their SHA-256 hashes, and makes them available in
 `/opt/keycloak/providers`. Set the Keycloak image and provider release
 versions under `app-template.global.versions` at the top of `values.yaml`.
@@ -90,7 +93,8 @@ helm upgrade --install keycloak ./infrastructure/keycloak-chart -n datev-wallet 
 ```
 
 The chart mounts the same Secret entry into a separate directory under
-`/opt/keycloak/data/keystores` for each of the five managed realms.
+`/opt/keycloak/data/keystores` for the three configured realms:
+`oid4vc-vci`, `oid4vci-demo-env`, and `oid4vc-pos`.
 The value of `app-template.global.issuerKeystoreKey` is used as the Secret key
 and as the filename in each realm directory.
 Keycloak uses this directory as its Java keystore root. For example, set the

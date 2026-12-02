@@ -5,6 +5,10 @@ app-template:
       oid4vp: "1.4.5"
       tokenStatus: "0.5.3"
     issuerKeystoreKey: oid4vc-ecdsa-only.eudi-hub-sandbox.p12
+    # Public hostname used by Keycloak and the ingress; the TLS certificate must cover it.
+    hostname: keycloak.eudi-adorsys.com
+    # Comma-separated realms managed by the OID4VP authenticator.
+    oid4vpManagedRealms: oid4vc-vci,oid4vci-demo-env
     fullnameOverride: keycloak
     namespaceOverride: datev-wallet
     createDefaultServiceAccount: false
@@ -70,7 +74,7 @@ app-template:
                 secretKeyRef:
                   name: *credentialsSecret
                   key: KC_BOOTSTRAP_ADMIN_PASSWORD
-            KC_HOSTNAME: https://keycloak.eudi-adorsys.com
+            KC_HOSTNAME: "https://{{ .Values.global.hostname }}"
             KC_HOSTNAME_STRICT: "true"
             KC_PROXY_HEADERS: xforwarded
             KC_HTTP_ENABLED: "false"
@@ -79,7 +83,7 @@ app-template:
             KC_HEALTH_ENABLED: "true"
             KC_HTTP_MANAGEMENT_SCHEME: http
             KC_FEATURES: oid4vc-vci,oid4vc-vci-preauth-code,oid4vc-vci-rest-credential-offer
-            KC_SPI_REALM_RESTAPI_EXTENSION__OID4VP_AUTH__MANAGED_REALMS: oid4vc-vci,oid4vci-demo-env
+            KC_SPI_REALM_RESTAPI_EXTENSION__OID4VP_AUTH__MANAGED_REALMS: "{{ .Values.global.oid4vpManagedRealms }}"
             KC_SPI_KEYS__JAVA_KEYSTORE__KEYSTORES_PATH: &issuerKeystoreRoot /opt/keycloak/data/keystores
             KC_TRUSTSTORE_PATHS: /opt/keycloak/truststore/pid-status-list-ca.pem
           probes:
@@ -179,17 +183,17 @@ app-template:
       enabled: true
       className: nginx
       annotations:
-        external-dns.alpha.kubernetes.io/hostname: keycloak.eudi-adorsys.com
+        external-dns.alpha.kubernetes.io/hostname: "{{ .Values.global.hostname }}"
         nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
       hosts:
-      - host: keycloak.eudi-adorsys.com
+      - host: "{{ .Values.global.hostname }}"
         paths:
         - path: /
           pathType: Prefix
       tls:
       - secretName: *tlsSecret
         hosts:
-        - keycloak.eudi-adorsys.com
+        - "{{ .Values.global.hostname }}"
 
 # Postgres Configuration
 postgres:
