@@ -184,7 +184,8 @@ app-template:
       className: nginx
       annotations:
         external-dns.alpha.kubernetes.io/hostname: "{{ .Values.global.hostname }}"
-        nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
+        # NGINX Ingress Controller (F5): Keycloak listens on HTTPS port 8443.
+        nginx.org/ssl-services: "keycloak"
       hosts:
       - host: "{{ .Values.global.hostname }}"
         paths:
