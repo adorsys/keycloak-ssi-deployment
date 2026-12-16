@@ -14,9 +14,9 @@ configure realms, clients, and credentials after Keycloak is ready.
   and `KC_BOOTSTRAP_ADMIN_PASSWORD` into the `keycloak-secret` Kubernetes Secret.
 - The `eudi-adorsys-tls` TLS Secret in `datev-wallet` and an ingress controller.
   Ingress terminates public TLS and connects to Keycloak over HTTPS. Keycloak
-  reads the certificate and key from the mounted Secret. Ingress NGINX does
-  not verify the backend certificate by default; configure backend certificate
-  verification separately if it is required.
+  reads the certificate and key from the mounted Secret. The ingress controller
+  does not verify the backend certificate by default; configure backend
+  certificate verification separately if it is required.
 - The `high-performance` StorageClass for the bundled PostgreSQL instance.
 - A new PostgreSQL claim named `data-keycloak-ssi-postgres-0` is created for
   this deployment; it does not reuse the older `data-keycloak-postgres-0` claim.
