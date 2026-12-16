@@ -200,6 +200,8 @@ app-template:
 postgres:
   # Use a distinct claim name so this deployment does not reuse older data.
   fullnameOverride: keycloak-ssi-postgres
+  image:
+    tag: "18.7"
   auth:
     database: *postgresDatabase
     username: *postgresUser
